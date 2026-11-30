@@ -1,5 +1,5 @@
-{
-  "name": "svirus-scanner",
+
+{"name": "svirus-scanner",
   "version": "1.0.0",
   "description": "sVirus - Fullstack Virus Scanner on Vercel",
   "dependencies": {
