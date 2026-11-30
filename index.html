@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VirusTotal File Scanner</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+            --accent: #3b82f6;
+            --danger: #ef4444;
+            --safe: #22c55e;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 2rem;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            max-width: 800px;
+            width: 100%;
+        }
+        .card {
+            background: var(--card);
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+            text-align: center;
+        }
+        .upload-box {
+            border: 2px dashed #475569;
+            padding: 2rem;
+            border-radius: 8px;
+            margin: 1.5rem 0;
+            cursor: pointer;
+            transition: border-color 0.3s;
+        }
+        .upload-box:hover {
+            border-color: var(--accent);
+        }
+        button {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            font-size: 1rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:disabled {
+            background: #475569;
+            cursor: not-allowed;
+        }
+        .loader {
+            display: none;
+            margin: 1.5rem auto;
+            border: 4px solid #334155;
+            border-top: 4px solid var(--accent);
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        /* Hasil */
+        #resultSection { display: none; margin-top: 2rem; text-align: left; }
+        .summary {
+            display: flex;
+            justify-content: space-around;
+            background: #0f172a;
+            padding: 1rem;
+            border-radius: 8px;
+            margin-bottom: 1.5rem;
+        }
+        .stat-box { text-align: center; }
+        .stat-num { font-size: 1.5rem; font-weight: bold; }
+        .malicious { color: var(--danger); }
+        .clean { color: var(--safe); }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+        }
+        th, td {
+            padding: 0.75rem;
+            border-bottom: 1px solid #334155;
+            text-align: left;
+        }
+        th { background: #0f172a; }
+        .badge-danger { background: rgba(239, 68, 68, 0.2); color: var(--danger); padding: 4px 8px; border-radius: 4px; font-size: 0.85rem; }
+        .badge-safe { background: rgba(34, 197, 94, 0.2); color: var(--safe); padding: 4px 8px; border-radius: 4px; font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card">
+        <h1>🛡️ Malware File Scanner</h1>
+        <p style="color: #94a3b8;">Unggah file (Maks 32MB) untuk dipindai menggunakan 70+ mesin antivirus.</p>
+        
+        <div class="upload-box" onclick="document.getElementById('fileInput').click()">
+            <input type="file" id="fileInput" hidden onchange="updateFileName()">
+            <p id="fileNameDisplay">Klik di sini untuk memilih file</p>
+        </div>
+
+        <button id="scanBtn" onclick="uploadAndScan()">Mulai Pindai File</button>
+        <div class="loader" id="loader"></div>
+        <p id="statusText" style="color: #94a3b8; margin-top: 10px;"></p>
+
+        <div id="resultSection">
+            <h3 id="scannedFileName"></h3>
+            <div class="summary">
+                <div class="stat-box">
+                    <div class="stat-num malicious" id="maliciousCount">0</div>
+                    <div>Berbahaya (Malicious)</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-num" style="color: #f59e0b;" id="suspiciousCount">0</div>
+                    <div>Mencurigakan</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-num clean" id="cleanCount">0</div>
+                    <div>Aman (Undetected)</div>
+                </div>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Engine Antivirus</th>
+                        <th>Status</th>
+                        <th>Hasil Deteksi</th>
+                    </tr>
+                </thead>
+                <tbody id="engineTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    function updateFileName() {
+        const input = document.getElementById('fileInput');
+        const display = document.getElementById('fileNameDisplay');
+        if (input.files.length > 0) {
+            display.textContent = `File terpilih: ${input.files[0].name}`;
+        }
+    }
+
+    async function uploadAndScan() {
+        const input = document.getElementById('fileInput');
+        if (input.files.length === 0) {
+            alert('Silakan pilih file terlebih dahulu!');
+            return;
+        }
+
+        const btn = document.getElementById('scanBtn');
+        const loader = document.getElementById('loader');
+        const statusText = document.getElementById('statusText');
+        const resultSection = document.getElementById('resultSection');
+
+        // Reset UI
+        btn.disabled = true;
+        loader.style.display = 'block';
+        resultSection.style.display = 'none';
+        statusText.textContent = 'Mengunggah file dan menunggu hasil analisis VirusTotal (bisa memakan waktu 15-45 detik)...';
+
+        const formData = new FormData();
+        formData.append('file', input.files[0]);
+
+        try {
+            const response = await fetch('/api/scan', {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.error || 'Terjadi kesalahan pada server.');
+            }
+
+            renderResults(data);
+            statusText.textContent = 'Pemindaian selesai!';
+        } catch (error) {
+            statusText.textContent = `Error: ${error.message}`;
+        } finally {
+            btn.disabled = false;
+            loader.style.display = 'none';
+        }
+    }
+
+    function renderResults(data) {
+        document.getElementById('resultSection').style.display = 'block';
+        document.getElementById('scannedFileName').textContent = `Hasil untuk: ${data.fileName}`;
+        
+        document.getElementById('maliciousCount').textContent = data.stats.malicious;
+        document.getElementById('suspiciousCount').textContent = data.stats.suspicious;
+        document.getElementById('cleanCount').textContent = data.stats.undetected;
+
+        const tbody = document.getElementById('engineTableBody');
+        tbody.innerHTML = '';
+
+        // Urutkan agar yang terdeteksi virus muncul di paling atas
+        const engines = Object.entries(data.results).sort((a, b) => {
+            const isMalA = a[1].category === 'malicious' || a[1].category === 'suspicious';
+            const isMalB = b[1].category === 'malicious' || b[1].category === 'suspicious';
+            return isMalB - isMalA;
+        });
+
+        engines.forEach(([engineName, detail]) => {
+            // Lewati engine yang tidak mendukung tipe file ini
+            if (detail.category === 'type-unsupported') return;
+
+            const isDanger = detail.category === 'malicious' || detail.category === 'suspicious';
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><strong>${engineName}</strong></td>
+                <td><span class="${isDanger ? 'badge-danger' : 'badge-safe'}">${detail.category.toUpperCase()}</span></td>
+                <td>${detail.result || 'Bersih'}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+</script>
+
+</body>
+</html>
